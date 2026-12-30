@@ -1,0 +1,10 @@
+# Локальные секреты и сессия — никогда не коммитить
+cloud_secrets.local.json
+session_string.txt
+*.session
+*.session-journal
+
+# Python
+__pycache__/
+*.pyc
+.venv/

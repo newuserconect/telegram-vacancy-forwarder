@@ -1,0 +1,59 @@
+name: telegram-forwarder
+
+# Сначала запускаем вручную (Run workflow) и проверяем логи.
+# После успешной проверки добавьте блок schedule ниже (раскомментируйте),
+# чтобы сборщик запускался автоматически каждые 30 минут:
+#
+# on:
+#   workflow_dispatch:
+#   schedule:
+#     - cron: '*/30 * * * *'
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-forwarder
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Poll Telegram channels
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          TG_TARGET: ${{ secrets.TG_TARGET }}
+          TG_SOURCES: ${{ secrets.TG_SOURCES }}
+          TG_REQUIRE_KEYWORD: ${{ secrets.TG_REQUIRE_KEYWORD }}
+        run: python cloud_poll.py
+
+      - name: Commit updated cursor
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cursor.json
+          if git diff --cached --quiet; then
+            echo "Cursor unchanged."
+          else
+            git commit -m "chore(forwarder): update channel cursor"
+            git push
+          fi
