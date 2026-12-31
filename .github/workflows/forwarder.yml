@@ -1,16 +1,11 @@
 name: telegram-forwarder
 
-# Сначала запускаем вручную (Run workflow) и проверяем логи.
-# После успешной проверки добавьте блок schedule ниже (раскомментируйте),
-# чтобы сборщик запускался автоматически каждые 30 минут:
-#
-# on:
-#   workflow_dispatch:
-#   schedule:
-#     - cron: '*/30 * * * *'
-
+# Автозапуск дважды в час со смещением по минутам (меньше очередь GitHub).
+# Ручной запуск (workflow_dispatch) также остаётся доступен.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '13,43 * * * *'
 
 permissions:
   contents: write
