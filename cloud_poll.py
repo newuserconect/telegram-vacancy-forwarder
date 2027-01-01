@@ -78,6 +78,49 @@ def keyword_hit(text: str, keywords: list[str]) -> bool:
     return any(str(word).lower() in low for word in keywords if str(word).strip())
 
 
+# Рекламные/информационные посты и подборки каналов, а не конкретная вакансия.
+# Подстроки в нижнем регистре; собраны по реальным ложным срабатываниям.
+PROMO_MARKERS = [
+    "кастинг", "кастинги", "рекламные интеграции", "ты блогер",
+    "блогер в кыргызстане", "тут публикуются кастинги",
+    "в thread", "в thread’ах", "в threads", "есть и в thread",
+    "homehub", "ищете квартиру", "сдаёте жильё", "сдаете жилье",
+    "аренда квартир", "резюме файлом", "собирать его с нуля",
+    "работодатели часто просят", "по вопросам рекламы", "реклама в канале",
+    "для рекламодателей", "подписывайтесь на наш канал", "подписывайся на канал",
+]
+
+# Сильные признаки конкретного найма. Одного слабого слова «вакансия»
+# недостаточно (оно бывает в рекламных подборках) — но промо-фильтр
+# срабатывает раньше, поэтому здесь оно оставлено для обычных постов.
+STRONG_HIRING_MARKERS = [
+    "требуется", "требуются", "требует", "ищем ", "разыскиваем",
+    "приглашаем на работу", "на работу", "работа для", "вакансия", "вакансии",
+    "зарплат", "оклад", "з/п", "сом", "трудоустройств",
+    "график работы", "опыт работы", "подработк",
+    "жумуш", "жалдоо", "айлык", "ишке", "ишчи", "керек", "маек",
+    "hiring", "wanted", "vacancy", "we are looking", "job opening",
+]
+
+
+def vacancy_signal(text: str) -> tuple[bool, str]:
+    """Грубый первый фильтр перед серверным классификатором Supabase:
+    возвращает (похоже_на_вакансию, причина)."""
+    low = (text or "").lower()
+    if not low.strip():
+        return False, "empty"
+    for marker in PROMO_MARKERS:
+        if marker in low:
+            return False, f"promo:{marker}"
+    for marker in STRONG_HIRING_MARKERS:
+        if marker in low:
+            return True, f"signal:{marker.strip()}"
+    # Запасной широкий список на нестандартные формулировки.
+    if keyword_hit(low, DEFAULT_KEYWORDS):
+        return True, "keyword-fallback"
+    return False, "no-hiring-signal"
+
+
 _INVITE_RE = re.compile(r"t\.me/(?:\+|joinchat/)([A-Za-z0-9_-]+)", re.IGNORECASE)
 _USERNAME_RE = re.compile(
     r"(?:https?://)?t\.me/([A-Za-z0-9_]{4,32})|@([A-Za-z0-9_]{4,32})",
@@ -308,10 +351,12 @@ async def main() -> int:
                 if not combined_text:
                     success_max = max(success_max, group["max_id"])
                     continue
-                if require_keyword and not keyword_hit(combined_text, keywords):
-                    log(f"[{title}] пропуск без признаков вакансии: {group['key']}")
-                    success_max = max(success_max, group["max_id"])
-                    continue
+                if require_keyword:
+                    is_vacancy, reason = vacancy_signal(combined_text)
+                    if not is_vacancy:
+                        log(f"[{title}] пропуск ({reason}): {group['key']}")
+                        success_max = max(success_max, group["max_id"])
+                        continue
 
                 if dry_run:
                     log(f"[DRY-RUN] [{title}] переслал бы {group['key']}: {combined_text[:120]!r}")
